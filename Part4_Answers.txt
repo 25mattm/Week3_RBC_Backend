@@ -1,0 +1,39 @@
+Part 4 – Connection Pooling
+===========================
+
+Engine configuration used:
+    pool_size=10, max_overflow=20, pool_pre_ping=True, pool_recycle=3600
+
+1. What happens if 100 users attempt transfers simultaneously?
+--------------------------------------------------------------
+With pool_size=10 and max_overflow=20, up to 30 connections can be active at once.
+The first 30 transfer requests acquire connections immediately. The remaining 70
+requests are queued and wait for a connection to become available (governed by
+pool_timeout, default 30 seconds). If transfers complete quickly, the queue drains
+without error. If all 30 connections stay occupied long enough to exhaust the
+timeout, the remaining requests raise a TimeoutError. To handle true 100-concurrent
+load without queuing, pool_size + max_overflow should be raised, or a message queue
+(e.g., Redis + worker) should be placed in front of the transfer logic.
+
+2. What happens if pool_size = 3?
+----------------------------------
+With pool_size=3 and default max_overflow=0 (if not set), only 3 simultaneous
+connections are permitted. Any request beyond that is immediately rejected or
+queued depending on configuration. Even with max_overflow=20, the burst ceiling is
+only 23 connections. Under heavy load, users would experience significant latency
+and potential TimeoutErrors. In a banking context this is dangerous — a transfer
+that starts but cannot get a connection to write the ledger entry could leave the
+system in an inconsistent state (partially updated balances with no ledger record).
+
+3. Why is connection pooling especially important in banking systems?
+---------------------------------------------------------------------
+Banking operations involve multiple sequential database writes per request (balance
+update + transfer record + two ledger entries). Opening a new TCP connection to
+MySQL for every request adds 5–20ms of latency each time, which compounds badly
+under load. Connection pooling eliminates this overhead by reusing existing
+connections. More critically, pool_pre_ping=True protects against using a stale
+connection that was silently dropped by MySQL (e.g., after the wait_timeout period),
+which in a banking system could cause a write to fail mid-operation. Pool recycling
+(pool_recycle) prevents long-lived connections from hitting MySQL's connection
+lifetime limits. In summary, pooling is what makes a banking API both fast and
+reliable under real-world concurrent load.

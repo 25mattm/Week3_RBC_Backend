@@ -1,0 +1,28 @@
+Part 3 – Analytics Reflection: ORM vs Raw SQL
+=============================================
+
+Which implementation was easier?
+---------------------------------
+The ORM version was easier to write. SQLAlchemy's query API mirrors Python naturally
+— joining Customer → Account → LedgerEntry with .join() and .filter() felt
+consistent with the rest of the codebase. There was no context-switching between
+Python and SQL syntax, and IDE autocomplete worked throughout.
+
+Which gives more control?
+--------------------------
+Raw SQL gives more control. The SQL version makes the GROUP BY, COUNT, and INTERVAL
+logic explicit and predictable. There is no ambiguity about what query gets sent to
+MySQL — you can read it directly. In the ORM version, SQLAlchemy generates the SQL
+internally, and while it is usually correct, debugging unexpected query shapes
+requires examining the emitted SQL separately.
+
+When would you prefer raw SQL in a banking system?
+---------------------------------------------------
+In a banking system, I would prefer raw SQL for any query involving aggregations
+across multiple joins (e.g., rolling balance summaries, fraud pattern detection,
+monthly reconciliation reports). These queries need to be deterministic and
+auditable — raw SQL makes the intent explicit and leaves no room for ORM
+abstraction to produce an unexpected query plan. Performance-critical paths also
+benefit from raw SQL because the developer controls indexes, query hints, and
+join order directly. ORM is better suited for standard CRUD operations where
+correctness and maintainability matter more than fine-grained query control.
